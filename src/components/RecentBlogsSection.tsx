@@ -168,8 +168,8 @@ export default function RecentBlogsSection() {
   const [page, setPage] = useState(1);
 
   // undefined while loading, then the live list from Convex
-  const posts = useQuery(api.blogs.listPublished);
-
+  
+    const posts = useQuery(api.blogs.listPublished, {});
   const filteredPosts = (posts ?? []).filter(
     (post) => activeFilter === "All" || post.category === activeFilter,
   );
