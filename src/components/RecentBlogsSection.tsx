@@ -1,21 +1,23 @@
 import { useState, type CSSProperties } from "react";
+import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import {
   ArrowRight,
   Clock,
   ChevronLeft,
   ChevronRight,
-  Globe,
-  Server,
-  Smartphone,
+  Cpu,
+  Layers,
 } from "lucide-react";
+import { api } from "../../convex/_generated/api";
 import { Link } from "../navigation/RouterContext";
 import { PATHS } from "../navigation/paths";
-import { BLOG_POSTS, type BlogPost } from "../data/blogPosts";
 
-type Category = BlogPost["category"];
+type Post = FunctionReturnType<typeof api.blogs.listPublished>[number];
+type Category = Post["category"];
 type Filter = "All" | Category;
 
-const filters: readonly Filter[] = ["All", "Mobile", "Web", "Backend"];
+const filters: readonly Filter[] = ["All", "Architecture", "Technology"];
 const POSTS_PER_PAGE = 3;
 
 const styles = {
@@ -96,6 +98,7 @@ const styles = {
     color: "#2457e6",
     textDecoration: "none",
   } satisfies CSSProperties,
+  message: { fontSize: 12, color: "#6b6874", margin: 0 } satisfies CSSProperties,
 };
 
 function formatPage(value: number) {
@@ -103,7 +106,7 @@ function formatPage(value: number) {
 }
 
 function categoryIcon(category: Category) {
-  const Icon = category === "Mobile" ? Smartphone : category === "Web" ? Globe : Server;
+  const Icon = category === "Architecture" ? Layers : Cpu;
   return <Icon size={34} strokeWidth={1.4} aria-hidden="true" />;
 }
 
@@ -119,10 +122,10 @@ function priceStyle(isFree: boolean): CSSProperties {
   };
 }
 
-function PostImage({ post }: { post: BlogPost }) {
+function PostImage({ post }: { post: Post }) {
   const [failed, setFailed] = useState(false);
 
-  if (failed) {
+  if (failed || !post.imageUrl) {
     return (
       <div
         role="img"
@@ -143,16 +146,18 @@ function PostImage({ post }: { post: BlogPost }) {
 
   return (
     <img
-      src={post.image}
+      src={post.imageUrl}
       alt=""
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => {
+        console.warn("Image failed to load:", post.imageUrl);
+        setFailed(true);
+      }}
       style={{
         width: "100%",
         height: "100%",
-        objectFit: post.imageFit ?? "cover",
+        objectFit: "cover",
         display: "block",
-        background: post.imageFit === "contain" ? "#f3f2f6" : undefined,
       }}
     />
   );
@@ -162,7 +167,10 @@ export default function RecentBlogsSection() {
   const [activeFilter, setActiveFilter] = useState<Filter>("All");
   const [page, setPage] = useState(1);
 
-  const filteredPosts = BLOG_POSTS.filter(
+  // undefined while loading, then the live list from Convex
+  const posts = useQuery(api.blogs.listPublished);
+
+  const filteredPosts = (posts ?? []).filter(
     (post) => activeFilter === "All" || post.category === activeFilter,
   );
   const totalPages = Math.max(1, Math.ceil(filteredPosts.length / POSTS_PER_PAGE));
@@ -255,35 +263,40 @@ export default function RecentBlogsSection() {
           </div>
         </div>
 
+        {posts === undefined && <p style={styles.message}>Loading posts…</p>}
+        {posts !== undefined && filteredPosts.length === 0 && (
+          <p style={styles.message}>No posts here yet.</p>
+        )}
+
         <div
           className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
           aria-label={`Blog posts, page ${page} of ${totalPages}`}
         >
           {visiblePosts.map((post) => (
-            <article key={post.id} style={styles.card}>
+            <article key={post._id} style={styles.card}>
               <div style={styles.image}>
                 <PostImage post={post} />
               </div>
               <div style={styles.body}>
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <span style={styles.tag}>{post.category}</span>
-                  <span style={priceStyle(post.price === "Free")}>
-                    <strong style={{ fontWeight: 600 }}>{post.price}</strong>
-                    {post.amount && <span>{post.amount}</span>}
+                  <span style={priceStyle(!post.isPaid)}>
+                    <strong style={{ fontWeight: 600 }}>{post.isPaid ? "Paid" : "Free"}</strong>
+                    {post.isPaid && <span>{post.priceAmount}</span>}
                   </span>
                 </div>
                 <p style={styles.meta}>
                   <Clock size={12} aria-hidden="true" />
-                  {post.date} · {post.read}
+                  {post.date} · {post.readTime}
                 </p>
                 <h3 style={styles.title}>{post.title}</h3>
                 <p style={styles.excerpt} className="line-clamp-2">
-                  {post.excerpt}
+                  {post.subtitle}
                 </p>
               </div>
               <Link
                 to={PATHS.BLOG_DETAILS}
-                search={`?id=${post.id}`}
+                search={`?id=${post.slug}`}
                 style={styles.read}
                 aria-label={`Read ${post.title}`}
               >
